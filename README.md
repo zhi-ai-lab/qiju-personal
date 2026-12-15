@@ -1,8 +1,8 @@
 # Qiju · 起居
 
-> **Personal 1.0** keeps your 0.7 records in place. Every agent running
-> under the same account can use the same memory, even without Git.
-> [Back up or move to another computer](docs/cli-reference.md#memory-and-recovery).
+> **Qiju Personal 1.0.0** · Install with the [Codex plugin](#codex-plugin),
+> [Claude Code plugin](#claude-code-plugin) or [uv](#uv-cli).
+> [Upgrade from 0.7](#update-qiju) · [Back up or move to another computer](docs/cli-reference.md#memory-and-recovery)
 
 <div align="center">
   <img src="https://raw.githubusercontent.com/zhi-ai-lab/qiju-personal/main/assets/logo.svg" alt="Qiju logo" width="440">
@@ -80,52 +80,128 @@ writes the record and **Codex** picks it up:
 
 ## Installation
 
-Install the CLI with uv.
+First [install uv](https://docs.astral.sh/uv/getting-started/installation/), then choose a method below.
+On macOS and Linux, both plugins use uv to install the shared Qiju CLI with
+encrypted backup support. Already using Qiju? See [Update Qiju](#update-qiju).
+
+### Codex plugin
+
+Run in Terminal with the Codex CLI installed.
+
+```bash
+codex plugin marketplace add zhi-ai-lab/qiju-personal
+codex plugin add qiju@qiju-plugins
+```
+
+If Codex Desktop was already open, restart it to refresh the plugin list.
+Open your project, select the Qiju plugin's **setup** skill and ask it to
+install Qiju Personal.
+
+### Claude Code plugin
+
+Run in Terminal with Claude Code installed.
+
+```bash
+claude plugin marketplace add zhi-ai-lab/qiju-personal
+claude plugin install qiju@qiju-plugins
+```
+
+Open Claude Code in your project and run `/qiju:setup` in the chat.
+Ask it to install Qiju Personal. If you use both hosts, run setup in each
+and reuse the CLI on the second one.
+
+### uv CLI
+
+To install directly, run these commands in Terminal. On Windows, use this path.
 
 ```bash
 uv tool install qiju
-qiju --version
 qiju setup
-```
-
-Accept the defaults for one computer and local storage. You can change
-the number of computers and the backup destination later with `qiju setup`.
-Choose `qiju backup --local` for a local snapshot. For encrypted GitHub
-or Bitbucket transfers, run `uv tool install 'qiju[encryption]'` and
-use a dedicated private repository. Transfers run only on request.
-
-You can also start from the [Claude Code or Codex plugin](docs/host-integration.md#install-from-a-plugin).
-Use plugin setup to install or upgrade the shared CLI with encrypted backup support.
-
-For pipx/pip installs and the source install, see
-[Qiju in depth](docs/overview.md#install-alternatives-and-source-install).
-
-## Start with project
-
-Install the shared skills once, or run the plugin's setup in your host.
-
-```bash
 qiju doctor --fix --host claude,codex
 ```
 
-Open a fresh agent session in a Git project and ask to record a handoff. The
-first log sets up the project automatically. In a plain folder, confirm its
-directory and project name on the first log. Qiju remembers both for later logs.
+Use just `--host codex` or `--host claude` if you only use one.
+For encrypted Git backups, use `uv tool install 'qiju[encryption]'` in the first step.
+See [other installation methods](docs/overview.md#install-alternatives-and-source-install).
+
+### Verify setup
+
+Setup asks how many computers you use and whether to enable manual Git backups.
+One computer and local storage are the defaults. You can run `qiju setup` again
+to change them. Run `qiju backup --local` to create a local snapshot.
+[Encrypted transfers](docs/cli-reference.md#memory-and-recovery) use a dedicated
+private GitHub or Bitbucket repository and run only on request.
+
+```bash
+qiju --version
+qiju doctor
+```
+
+For this release, expect `qiju 1.0.0`. If your shell cannot find the command, add the directory
+shown by `uv tool dir --bin` to your PATH and restart the host.
+See [host setup](docs/host-integration.md#install-from-a-plugin) for details.
+
+<details>
+<summary>Move your records to another computer</summary>
+
+Configure the same private backup repository on both computers with
+`qiju setup`. Run `qiju backup` on the original computer. On the new one,
+use Bash or Zsh to restore into a new directory and check the records.
+
+```bash
+qiju restore --into "$HOME/qiju-restored"
+QIJU_HOME="$HOME/qiju-restored" qiju search --scope all --limit 5
+```
+
+After checking, point your agents at that `QIJU_HOME` and keep the original
+project names. The two computers record independently.
+
+</details>
+
+<a id="start-with-project"></a>
+
+## Your first session
+
+Open a **fresh session** in your project. Try these prompts in the chat.
+
+| Task | Codex | Claude Code |
+| --- | --- | --- |
+| Save a handoff | `$qiju-log Save today's handoff` | `/qiju-log Save today's handoff` |
+| Find it later | `$qiju-search Find today's handoff` | `/qiju-search Find today's handoff` |
+| Review your work | `$qiju-review Review this week` | `/qiju-review Review this week` |
+
+The first log registers a new Git project automatically. In a plain folder,
+confirm the directory and project name on the first log. Hosts using the same
+local store can search each other's records.
 
 ## Update Qiju
 
-If you installed 0.7 with `uv tool install qiju`, keep the same package name.
-Keep a separate backup of your data before upgrading. The new version reads
-your existing records and archives in place.
+Back up your data first. Qiju Personal 1.0 reads existing 0.7 records and
+monthly Parquet archives in place.
+
+> [!IMPORTANT]
+> **Installed 1.0.0 from TestPyPI?** The earlier test build reports the same
+> version but cannot restore format 2 backups. Before restoring, reinstall the
+> [official 1.0.0 wheel](https://github.com/zhi-ai-lab/qiju-personal/releases/tag/v1.0.0)
+> explicitly. For a uv-managed installation, run the following command.
+>
+> ```bash
+> uv tool install --reinstall 'qiju[encryption] @ https://github.com/zhi-ai-lab/qiju-personal/releases/download/v1.0.0/qiju-1.0.0-py3-none-any.whl'
+> ```
+
+**Installed through a plugin?** The plugin pins the CLI version. Update the plugin in your
+host, run its setup again and ask it to upgrade Qiju.
+
+**Installed with `uv tool install qiju`?** If you left the version unpinned, run these commands.
 
 ```bash
 uv tool upgrade qiju
 qiju --version
 ```
 
-If your installation is pinned to 0.7, use `uv tool install 'qiju[encryption]==1.0.0'`
+For a uv installation pinned to 0.7, use `uv tool install 'qiju[encryption]==1.0.0'`
 or request the upgrade in [plugin setup](docs/host-integration.md#install-or-upgrade-the-cli).
-Check a previous record with `qiju search --scope current_project --limit 1`.
+Check an existing record with `qiju search --scope current_project --limit 1`.
 
 Installed with pipx or pip? See
 [Qiju in depth](docs/overview.md#install-alternatives-and-source-install).
@@ -146,6 +222,9 @@ to discover them and backfill the registry. Your records are never touched by an
 update — only the skill files are refreshed.
 
 ## How to use
+
+The examples below use Claude Code's `/` prefix. In Codex, use `$` instead,
+as in `$qiju-search`.
 
 ### `/qiju-log` — tell it what to record
 

@@ -1,7 +1,8 @@
 # Qiju · 起居
 
-> **个人版 1.0** 沿用 0.7 的本地记录。同一系统账户下的代理共用一份记忆。
-> 普通目录可以直接使用，无需 Git。[备份和换机说明](docs/cli-reference.md#memory-and-recovery)
+> **Qiju 个人版 1.0.0** · 通过 [Codex 插件](#codex-插件)、[Claude Code 插件](#claude-code-插件)
+> 或 [uv](#uv-命令行) 安装。
+> [从 0.7 升级](#升级-qiju) · [备份和换机说明](docs/cli-reference.md#memory-and-recovery)
 
 <div align="center">
   <img src="https://raw.githubusercontent.com/zhi-ai-lab/qiju-personal/main/assets/logo.svg" alt="Qiju logo" width="440">
@@ -72,54 +73,120 @@ RAG 在你提问时检索上下文，CAG 把上下文带在 prompt 里；Qiju �
 
 ## 安装
 
-使用 uv 安装 CLI。
+以下三种方式任选一种。请先安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)。
+在 macOS 和 Linux 上，两个插件都会通过 uv 安装共享的 Qiju 命令行工具，并包含加密备份依赖。
+已有用户请看[升级 Qiju](#升级-qiju)。
+
+### Codex 插件
+
+安装好 Codex CLI 后，在终端运行以下命令。
+
+```bash
+codex plugin marketplace add zhi-ai-lab/qiju-personal
+codex plugin add qiju@qiju-plugins
+```
+
+如果 Codex 桌面版已经打开，请先重启应用以刷新插件列表。
+打开项目，选择 Qiju 插件的 **setup** 技能，请它安装 Qiju 个人版。
+
+### Claude Code 插件
+
+安装好 Claude Code 后，在终端运行以下命令。
+
+```bash
+claude plugin marketplace add zhi-ai-lab/qiju-personal
+claude plugin install qiju@qiju-plugins
+```
+
+在项目目录中打开 Claude Code，在对话中输入 `/qiju:setup`，请它安装 Qiju 个人版。
+如果两个工具都用，请分别运行一次插件设置，第二个工具可以沿用已安装的 CLI。
+
+### uv 命令行
+
+也可以直接在终端安装。Windows 用户请选这种方式。
 
 ```bash
 uv tool install qiju
-qiju --version
 qiju setup
-```
-
-首次设置可直接接受默认值，一台电脑、仅本地。日后可随时重跑 `qiju setup`。
-使用 `qiju backup --local` 创建本机快照。要通过私有 GitHub 或 Bitbucket 仓库换机，
-可用 `uv tool install 'qiju[encryption]'` 安装加密依赖，在原机设置仓库后运行 `qiju backup`。
-在新机设置同一仓库，执行 `qiju restore --into "$HOME/qiju-restored"`，
-再用 `QIJU_HOME="$HOME/qiju-restored" qiju search --scope all --limit 5` 核对。
-确认后让本机各代理使用这个 `QIJU_HOME`。在新项目目录里用原项目名初始化，保留旧目录作核对。两台电脑各自记录，不会自动同步。
-
-也可先安装 [Claude Code 或 Codex 插件](docs/host-integration.md#install-from-a-plugin)，
-通过插件配置安装或升级共享的 `qiju` CLI，包含加密备份支持。
-
-pipx/pip 安装与源码安装方式见
-[深入了解 Qiju](docs/overview.zh.md#其他安装方式与源码安装)。
-
-## 从项目开始
-
-为 Claude Code 和 Codex 安装一次共享技能，也可以运行插件的首次配置。
-
-```bash
 qiju doctor --fix --host claude,codex
 ```
 
-在 Git 项目打开新会话后，第一次主动保存记录时，Qiju 会自动登记项目。
-普通目录第一次保存时，确认目录和项目名即可。后续记录直接沿用这次确认。
+只用其中一个工具时，将最后一行的参数改为 `--host codex` 或 `--host claude`。
+如需加密 Git 备份，第一步改用 `uv tool install 'qiju[encryption]'`。
+另见[其他安装方式与源码安装](docs/overview.zh.md#其他安装方式与源码安装)。
+
+### 验证安装
+
+首次设置会询问电脑数量，以及是否使用 Git 手动备份。默认使用一台电脑，仅在本机保存。
+之后可随时运行 `qiju setup` 修改。运行 `qiju backup --local` 可创建本机快照。
+[加密备份和换机](docs/cli-reference.md#memory-and-recovery)需要专用的 GitHub 或 Bitbucket
+私有仓库。传输由你手动发起，两台电脑不会自动同步。
+
+```bash
+qiju --version
+qiju doctor
+```
+
+本版应显示 `qiju 1.0.0`。如果终端找不到命令，请将 `uv tool dir --bin` 输出的目录
+加入 PATH，再重启应用。详见[插件安装说明](docs/host-integration.md#install-from-a-plugin)。
+
+<details>
+<summary>换机时如何恢复记录</summary>
+
+先在两台电脑上用 `qiju setup` 配置同一个私有备份仓库。在原机运行 `qiju backup`。
+在新机的 Bash 或 Zsh 终端中恢复到一个尚不存在的目录，核对记录后再切换。
+
+```bash
+qiju restore --into "$HOME/qiju-restored"
+QIJU_HOME="$HOME/qiju-restored" qiju search --scope all --limit 5
+```
+
+确认后让本机各工具使用这个 `QIJU_HOME`，沿用原项目名，并保留旧目录以便核对。
+
+</details>
+
+<a id="从项目开始"></a>
+
+## 第一次使用
+
+在项目中**新开一个会话**，试试下面的对话指令。
+
+| 操作 | Codex | Claude Code |
+| --- | --- | --- |
+| 保存交接记录 | `$qiju-log 保存今天的交接记录` | `/qiju-log 保存今天的交接记录` |
+| 查找记录 | `$qiju-search 查找今天的交接记录` | `/qiju-search 查找今天的交接记录` |
+| 回顾工作 | `$qiju-review 回顾本周的工作` | `/qiju-review 回顾本周的工作` |
+
+Git 项目第一次保存记录时会自动登记。在普通目录里，首次保存时确认目录和项目名即可。
+使用同一本地记录库时，在 Codex 保存的记录也能在 Claude Code 里查到。
 
 ## 升级 Qiju
 
-用 `uv tool install qiju` 安装的 0.7 沿用原包名。升级前请单独备份数据。
-1.0 可直接读取原有记录和归档。
+升级前请单独备份数据。Qiju 个人版 1.0 可以原地读取 0.7 的记录和按月保存的 Parquet 归档。
+
+> [!IMPORTANT]
+> **从 TestPyPI 安装过 1.0.0？** 早期测试包也显示这个版本号，但无法恢复格式为 2 的备份。
+> 请先重新安装[正式版 1.0.0 wheel](https://github.com/zhi-ai-lab/qiju-personal/releases/tag/v1.0.0)，再恢复数据。
+> 用 uv 安装的用户可以运行以下命令。
+>
+> ```bash
+> uv tool install --reinstall 'qiju[encryption] @ https://github.com/zhi-ai-lab/qiju-personal/releases/download/v1.0.0/qiju-1.0.0-py3-none-any.whl'
+> ```
+
+**用插件安装的用户**请先在应用内更新插件，再运行一次插件设置，明确要求升级 Qiju。插件会固定 CLI 版本。
+
+**用 `uv tool install qiju` 安装的用户**如果没有固定版本，请运行以下命令。
 
 ```bash
 uv tool upgrade qiju
 qiju --version
 ```
 
-若原版本固定在 0.7，可执行 `uv tool install 'qiju[encryption]==1.0.0'`，
-或要求[插件配置](docs/host-integration.md#install-or-upgrade-the-cli)升级。
+如果 uv 安装固定在 0.7，可执行 `uv tool install 'qiju[encryption]==1.0.0'`，
+或在[插件设置](docs/host-integration.md#install-or-upgrade-the-cli)中要求升级。
 用 `qiju search --scope current_project --limit 1` 核对已有记录。
 
-通过 pipx 或 pip 安装的？见
-[深入了解 Qiju](docs/overview.zh.md#其他安装方式与源码安装)。
+通过 pipx 或 pip 安装的用户请看[深入了解 Qiju](docs/overview.zh.md#其他安装方式与源码安装)。
 
 ## 更新项目
 
@@ -135,6 +202,8 @@ qiju update             # 刷新所有已注册项目中的 skill
 只有 skill 文件会被刷新。
 
 ## 使用方法
+
+下方示例使用 Claude Code 的 `/` 前缀。在 Codex 中请改用 `$`，例如 `$qiju-search`。
 
 ### `/qiju-log` —— 想记什么，直接说
 
