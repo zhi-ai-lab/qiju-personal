@@ -1,10 +1,10 @@
-qiju-1.0.0.dist-info/METADATA
-qiju-1.0.0.dist-info/RECORD
-qiju-1.0.0.dist-info/WHEEL
-qiju-1.0.0.dist-info/entry_points.txt
-qiju-1.0.0.dist-info/licenses/LICENSE
-qiju-1.0.0.dist-info/licenses/NOTICE
-qiju-1.0.0.dist-info/top_level.txt
+qiju-1.0.0rc1.dist-info/METADATA
+qiju-1.0.0rc1.dist-info/RECORD
+qiju-1.0.0rc1.dist-info/WHEEL
+qiju-1.0.0rc1.dist-info/entry_points.txt
+qiju-1.0.0rc1.dist-info/licenses/LICENSE
+qiju-1.0.0rc1.dist-info/licenses/NOTICE
+qiju-1.0.0rc1.dist-info/top_level.txt
 qiju/__init__.py
 qiju/allowlist.py
 qiju/archive.py

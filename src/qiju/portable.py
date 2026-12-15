@@ -6,12 +6,13 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import paths, profiles, schema, storage, util
+from . import archive, paths, profiles, schema, storage, util, visibility
 
 _SEPARATORS = (",", ":")
 
@@ -90,6 +91,16 @@ def _checked_project_records(records: list[dict], slug: str, source: object) -> 
     return checked
 
 
+def _source_files(project: paths.QijuPaths):
+    """Keep physical placement even when live and archived rows have the same month."""
+    for path in storage.long_files_for_project(project):
+        if path.is_file():
+            yield path, None, util.read_jsonl(path)
+    for path in storage.archive_files_for_project(project):
+        month = path.parent.name.removeprefix("month=")
+        yield path, month, archive.read_parquet(path, hive_partitioning=False)
+
+
 def snapshot(home):
     """Build a portable snapshot of the profile at home."""
     home = pathlib.Path(home)
@@ -97,25 +108,86 @@ def snapshot(home):
     slugs = storage.all_projects(home)
     _assert_snapshot_input_slugs(home, slugs)
     records = []
+    layout = []
+    manifest = profiles.manifest(home)
     for slug in slugs:
         qiju_paths = paths.QijuPaths(slug, home, home)
-        source = str(getattr(qiju_paths, "long_jsonl", slug))
-        records.extend(
-            _checked_project_records(
-                storage.read_project_entries(qiju_paths, include_short=False), slug, source
-            )
-        )
+        positions = {}
+        for path, month, rows in _source_files(qiju_paths):
+            checked = _checked_project_records(rows, slug, path)
+            # One logical record can be present in both files during rotation.
+            # Store its content once and retain membership in each file.
+            indices = []
+            for row in visibility.visible(home, checked):
+                key = util.record_key(row)
+                if key not in positions:
+                    positions[key] = len(records)
+                    records.append(row)
+                indices.append(positions[key])
+            if indices or (month is None and not rows):
+                layout.append({
+                    "project": slug, "device": path.stem if manifest else None,
+                    "month": month, "indices": indices,
+                })
     identity_path = home / "project-identities.json"
     identities = json.loads(identity_path.read_text(encoding="utf-8")) if identity_path.exists() else {}
     return {
-        "format": 1,
+        "format": 2,
+        "layout": layout,
         "profile": profiles.name(home),
         "records": records,
         "identities": identities,
         "lessons": util.read_jsonl(home / "lessons" / "events.jsonl"),
         "redactions": util.read_jsonl(home / "redaction_log.jsonl"),
-        "manifest": profiles.manifest(home),
+        "manifest": manifest,
     }
+
+
+def _layout_files(data):
+    """Resolve validated record references into locally constructed relative paths."""
+    parts = data.get("layout")
+    if not isinstance(parts, list):
+        raise ValueError("missing or invalid snapshot layout")
+    records = data["records"]
+    files = {}
+    referenced = set()
+    for part in parts:
+        if not isinstance(part, dict) or set(part) != {"project", "device", "month", "indices"}:
+            raise ValueError("invalid snapshot layout fields")
+        slug = _canonical_slug(part["project"])
+        device, month, indices = part["device"], part["month"], part["indices"]
+        if not isinstance(indices, list) or any(type(i) is not int or not 0 <= i < len(records) for i in indices):
+            raise ValueError("invalid snapshot layout index")
+        if data["manifest"]:
+            if not isinstance(device, str) or str(uuid.UUID(device)) != device:
+                raise ValueError("invalid snapshot layout device")
+        elif device is not None:
+            raise ValueError("unexpected snapshot layout device")
+        if month is None:
+            relative = Path("long") / f"{slug}.jsonl"
+            if device:
+                relative = Path("long") / slug / f"{device}.jsonl"
+        else:
+            if not indices or not isinstance(month, str) or not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", month):
+                raise ValueError("invalid snapshot archive month")
+            name = f"{device}.parquet" if device else "entries.parquet"
+            relative = Path("archive") / f"project={slug}" / f"month={month}" / name
+        if relative in files:
+            raise ValueError("duplicate snapshot layout destination")
+        rows = [records[i] for i in indices]
+        if any(row["project"] != slug or (device and row.get("device_id") != device) for row in rows):
+            raise ValueError("snapshot layout does not match project or device")
+        files[relative] = rows
+        referenced.update(indices)
+    if len(referenced) != len(records):
+        raise ValueError("incomplete snapshot layout")
+    return files
+
+
+def _canonical_slug(value):
+    if not isinstance(value, str) or not value.strip() or paths.slugify_project(value) != value:
+        raise ValueError("non-canonical project slug")
+    return value
 
 
 def validate(data, home):
@@ -124,8 +196,10 @@ def validate(data, home):
     if not isinstance(data, dict):
         raise ValueError("snapshot must be a JSON object")
     snapshot_format = data.get("format")
-    if isinstance(snapshot_format, bool) or snapshot_format != 1:
+    if type(snapshot_format) is not int or snapshot_format not in (1, 2):
         raise ValueError("unsupported snapshot format")
+    if snapshot_format == 1 and "layout" in data:
+        raise ValueError("unexpected layout in format 1")
     if data.get("profile") != profile_name:
         raise ValueError("snapshot profile mismatch")
     if profiles.tier(home) == "enterprise":
@@ -173,21 +247,6 @@ def validate(data, home):
         ):
             raise ValueError("superseded must be a list of objects or lowercase SHA256 strings")
 
-    def canonical_slug(value):
-        if (
-            not isinstance(value, str)
-            or value in ("", ".", "..")
-            or any(char in value for char in ("/", "\\", "\0"))
-        ):
-            raise ValueError("non-canonical project slug")
-        try:
-            slug = paths.slugify_project(value)
-        except Exception as exc:
-            raise ValueError("non-canonical project slug") from exc
-        if slug != value:
-            raise ValueError("non-canonical project slug")
-        return value
-
     def canonical_hex64(value):
         return (
             isinstance(value, str) and len(value) == 64 and all(char in "0123456789abcdef" for char in value)
@@ -197,7 +256,7 @@ def validate(data, home):
     if not isinstance(identities, dict):
         raise ValueError("identities must be an object")
     for slug, ident in identities.items():
-        canonical_slug(slug)
+        _canonical_slug(slug)
         if not isinstance(ident, dict):
             raise ValueError(f"identity for {slug} must be an object")
         identity_id = ident.get("id")
@@ -208,8 +267,16 @@ def validate(data, home):
             raise ValueError(f"identity for {slug} must carry a canonical remote")
 
     for row in data["records"]:
-        schema.validate(row)
-        canonical_slug(row.get("project"))
+        # 0.7 permitted free-form status metadata on untyped records. Validate
+        # the remaining fields without altering the stored row or its redaction key.
+        if "kind" not in row and "type" not in row and isinstance(row.get("status"), str):
+            schema.validate({k: v for k, v in row.items() if k != "status"})
+        else:
+            schema.validate(row)
+        _canonical_slug(row.get("project"))
+
+    if snapshot_format == 2:
+        _layout_files(data)
 
     for rows in (data["records"], data["lessons"], data["redactions"]):
         for source in rows:
@@ -486,24 +553,45 @@ def _stage_records(root: Path, groups, legacy=False) -> dict:
 
 def _verify(root: Path, expected: dict) -> None:
     for relative, records in expected.items():
-        actual = util.read_jsonl(root / relative)
+        path = root / relative
+        if not path.is_file():
+            raise ValueError(f"missing restored file: {relative}")
+        if relative.suffix == ".parquet":
+            actual = archive.read_parquet(path, hive_partitioning=False)
+        else:
+            actual = util.read_jsonl(path)
         if len(actual) != len(records) or _digest(actual) != _digest(records):
             raise ValueError(f"restored shard verification failed: {relative}")
 
 
-def _stage(child, data, writable, legacy=False):
+def _stage_layout(child, data, writable, hidden):
+    if data["manifest"]:
+        # Keep historical shards, but give the recovering computer its own writer.
+        profiles.activate(child, readonly=not writable)
+    expected = {}
+    for relative, original in _layout_files(data).items():
+        rows = [row for row in original if not hidden(row)]
+        if original and not rows:
+            continue
+        path = child / relative
+        if relative.suffix == ".parquet":
+            archive.write_parquet_atomic(path, rows)
+            path.chmod(0o600)
+        else:
+            util.write_jsonl_atomic(path, rows)
+        expected[relative] = rows
+    return expected
+
+
+def _stage_flat_records(child, data, writable, legacy, hidden):
     if legacy:
         device_id = str(uuid.uuid4())
     else:
         device_id = profiles.activate(child, readonly=not writable)["device_id"]
 
-    superseded = set()
-    for event in data["redactions"]:
-        superseded.update(event.get("superseded") or [])
-
     groups = {}
     for source_row in data["records"]:
-        if hashlib.sha256(util.record_key(source_row).encode()).hexdigest() in superseded:
+        if hidden(source_row):
             continue
         row = dict(source_row)
         if row.get("device_id") is None:
@@ -514,7 +602,21 @@ def _stage(child, data, writable, legacy=False):
             row_device_id = row["device_id"]
         groups.setdefault(row["project"], {}).setdefault(row_device_id, []).append(row)
 
-    expected = _stage_records(child, groups, legacy=legacy)
+    return _stage_records(child, groups, legacy=legacy)
+
+
+def _stage(child, data, writable, legacy=False, *, migrating=False):
+    superseded = {key for event in data["redactions"] for key in (event.get("superseded") or [])}
+
+    def hidden(row):
+        return bool(superseded) and hashlib.sha256(util.record_key(row).encode()).hexdigest() in superseded
+
+    if data["format"] == 2 and not migrating:
+        expected = _stage_layout(child, data, writable, hidden)
+    else:
+        # Old backups have no placement information. Device migration deliberately
+        # rewrites the legacy store into new JSONL shards.
+        expected = _stage_flat_records(child, data, writable, legacy, hidden)
     util.write_text_atomic(
         child / "project-identities.json",
         json.dumps(data["identities"]),
@@ -526,6 +628,11 @@ def _stage(child, data, writable, legacy=False):
 
 
 def restore(home, data, into, writable=False, legacy=False):
+    target, _ = _restore_snapshot(home, data, into, writable=writable, legacy=legacy)
+    return target
+
+
+def _restore_snapshot(home, data, into, *, writable, legacy):
     validate(data, home)
     target = Path(into)
     parent = target.parent
@@ -556,9 +663,10 @@ def restore(home, data, into, writable=False, legacy=False):
     with tempfile.TemporaryDirectory(prefix=".qiju-restore-", dir=parent) as temporary:
         child = Path(temporary) / "child"
         child.mkdir(mode=0o700)
-        _stage(child, restore_data, writable, legacy=legacy)
+        expected = _stage(child, restore_data, writable, legacy=legacy)
+        count = len({util.record_key(row) for rows in expected.values() for row in rows})
         child.rename(target)
-    return target
+    return target, count
 
 
 def migrate_devices(home, dry_run=False):
@@ -580,7 +688,7 @@ def migrate_devices(home, dry_run=False):
         with tempfile.TemporaryDirectory(prefix=".qiju-migrate-", dir=home) as temporary:
             child = Path(temporary) / "child"
             child.mkdir(mode=0o700)
-            expected = _stage(child, data, True, legacy=False)
+            expected = _stage(child, data, True, migrating=True)
 
             for relative in expected:
                 destination = home / relative
@@ -760,12 +868,12 @@ def _restore(args) -> int:
             data = load(source)
         point = fetched_point if fetched_point is not None else point
     with util.exclusive_lock(home / ".qiju.lock"):
-        restored = restore(home, data, into, writable=True, legacy=True)
+        restored, count = _restore_snapshot(home, data, into, writable=True, legacy=True)
     return _emit(
         {
             "ok": True,
             "path": restored,
-            "records": len(data["records"]),
+            "records": count,
             "point": point,
             "hint": f"set QIJU_HOME={restored.resolve()}",
         }

@@ -53,8 +53,20 @@ when you want to prune verified local snapshots by backup day. Git history
 is unaffected. A snapshot includes durable records from all projects,
 archives, project identities, review events and redaction history.
 Project files, agent configuration, local backup preferences and project
-short-term caches stay on this computer. Archive rows restore as records
-in the long tier. Use `qiju maintain` to archive them again.
+short-term caches stay on this computer.
+
+New backups and exports use snapshot format 2. Recovery writes long-term
+records back to JSONL and archived records to their original monthly Parquet
+partitions. Even records from the same month can belong to different files.
+Qiju checks the records in each recovered file before making the new directory
+available. File encoding and compression can change when Qiju rewrites a file.
+Redactions on either computer still apply. The reported count covers distinct
+recovered records, including those present in more than one file.
+
+Format 1 snapshots lack the original file locations. Qiju can still restore
+their records into long-term JSONL. Running `qiju maintain` later applies the
+current archiving rules. Upgrade the receiving computer to a version that
+reads format 2 before transferring a new backup.
 
 ### Manual transfer
 

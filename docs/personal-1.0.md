@@ -24,6 +24,8 @@ visible in search. An ambiguous lookup stops without choosing a version.
 Run `qiju backup --local` for a file snapshot, or configure a dedicated
 Git destination with `qiju setup`. For a move, restore to a new directory
 and check the records there before selecting it as your `QIJU_HOME`.
+Format 2 snapshots restore long-term JSONL and monthly Parquet archives
+in their original locations. Older format 1 snapshots restore to JSONL.
 The two copies evolve independently. Follow the
 [backup and recovery instructions](cli-reference.md#memory-and-recovery)
 for selecting a commit, protecting backups and checking a restore.
