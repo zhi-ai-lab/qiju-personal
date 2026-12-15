@@ -1,0 +1,6 @@
+prune tests
+exclude src/qiju/backends.py
+exclude src/qiju/collaborate.py
+exclude src/qiju/encryption.py
+exclude src/qiju/schedule.py
+exclude src/qiju/sync.py

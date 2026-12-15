@@ -1,0 +1,95 @@
+#!/bin/sh
+set -eu
+
+version=1.0.0
+
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+self=$script_dir/${0##*/}
+
+fail() {
+  printf '%s\n' "Qiju: $*" >&2
+  exit 1
+}
+
+# Installation is an explicit plugin operation. Ordinary invocations never
+# replace a tool, including when the installed CLI is a different version.
+if [ "${1:-}" = --install-cli ]; then
+  [ "$#" -eq 1 ] || fail "usage: $self --install-cli"
+  command -v uv >/dev/null 2>&1 || fail "install uv before installing the CLI"
+  tools=$(uv tool dir)
+  bin=$(uv tool dir --bin)
+  managed=$tools/qiju/bin/qiju
+  target=$bin/qiju
+  found=$(command -v qiju || :)
+
+  if [ -n "$found" ] && ! [ "$found" -ef "$self" ] && ! [ "$found" -ef "$managed" ]; then
+    fail "another qiju is on PATH. Upgrade it with its original installer."
+  fi
+  if [ -e "$target" ] || [ -L "$target" ]; then
+    [ "$target" -ef "$managed" ] || fail "refusing to replace $target"
+  fi
+  if [ -e "$tools/qiju" ] || [ -L "$tools/qiju" ]; then
+    [ ! -L "$tools/qiju" ] && [ -f "$tools/qiju/uv-receipt.toml" ] &&
+      [ -x "$managed" ] && [ ! -L "$managed" ] || fail "check the existing uv tool installation"
+    installed=$("$managed" --version) || fail "could not check the installed version"
+    case "$installed" in
+      "qiju $version"|"qiju 0."*) ;;
+      *) fail "refusing to replace $installed with qiju $version" ;;
+    esac
+  fi
+
+  uv tool install "qiju[encryption]==$version"
+  [ "$target" -ef "$managed" ] && [ "$("$target" --version)" = "qiju $version" ] ||
+    fail "could not verify the uv installation"
+  printf '%s\n' "Installed qiju $version at $target"
+  exit 0
+fi
+
+try_exec() {
+  cmd=$1
+  shift
+
+  [ -n "$cmd" ] || return 1
+
+  case "$cmd" in
+    */*)
+      [ -f "$cmd" ] && [ -x "$cmd" ] || return 1
+      ;;
+    *)
+      cmd=$(command -v -- "$cmd") || return 1
+      ;;
+  esac
+
+  [ "$cmd" -ef "$self" ] && return 1
+
+  out=$("$cmd" --version 2>/dev/null) || return 1
+  case "$out" in
+    "qiju $version"|"$version") ;;
+    *) return 1 ;;
+  esac
+
+  exec "$cmd" "$@"
+}
+
+if try_exec qiju "$@"; then
+  :
+fi
+
+if [ -n "${QIJU_STANDALONE:-}" ]; then
+  if try_exec "$QIJU_STANDALONE" "$@"; then
+    :
+  fi
+fi
+
+if [ -n "${HOME:-}" ]; then
+  if try_exec "$HOME/.local/share/qiju/$version/qiju/qiju" "$@"; then
+    :
+  fi
+fi
+
+command -v uvx >/dev/null 2>&1 || {
+  printf '%s\n' "qiju $version not found and uvx is unavailable" >&2
+  exit 127
+}
+
+exec uvx --from "qiju==$version" qiju "$@"

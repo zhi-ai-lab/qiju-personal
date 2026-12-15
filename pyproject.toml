@@ -1,0 +1,55 @@
+[project]
+name = "qiju"
+version = "1.0.0"
+description = "Local-first, lossless session record layer for AI coding agents"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [
+    { name = "Jason Shen" },
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: Microsoft :: Windows",
+]
+dependencies = [
+    "duckdb==2.0.1",
+]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project.urls]
+Source = "https://github.com/zhi-ai-lab/qiju-personal"
+Issues = "https://github.com/zhi-ai-lab/qiju-personal/issues"
+Releases = "https://github.com/zhi-ai-lab/qiju-personal/releases"
+
+[project.scripts]
+qiju = "qiju.cli:main"
+
+[project.optional-dependencies]
+encryption = [
+    "cryptography>=46",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "."]
+testpaths = ["tests"]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+qiju = ["config/*.json", "skills/*/SKILL.md"]

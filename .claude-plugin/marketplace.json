@@ -1,0 +1,17 @@
+{
+  "name": "qiju-plugins",
+  "owner": {
+    "name": "Jason Shen"
+  },
+  "metadata": {
+    "description": "Qiju Personal for Claude Code and Codex."
+  },
+  "plugins": [
+    {
+      "name": "qiju",
+      "source": "./plugins/qiju",
+      "description": "Install or upgrade Qiju Personal and set up shared skills.",
+      "category": "Productivity"
+    }
+  ]
+}

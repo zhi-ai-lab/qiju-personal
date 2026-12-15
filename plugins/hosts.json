@@ -1,0 +1,55 @@
+{
+  "version": "1.0.0",
+  "hosts": [
+    {
+      "agent": "codex",
+      "skills": "~/.agents/skills",
+      "mode": "shared",
+      "check": "qiju doctor --host codex",
+      "enable": "qiju enable codex",
+      "validated": false,
+      "plugin": "plugins/qiju/plugin.json"
+    },
+    {
+      "agent": "claude",
+      "skills": "~/.claude/skills",
+      "mode": "link-or-copy",
+      "check": "qiju doctor --host claude",
+      "enable": "qiju enable claude",
+      "validated": false,
+      "plugin": "plugins/qiju/.claude-plugin/plugin.json"
+    },
+    {
+      "agent": "cursor",
+      "skills": "~/.agents/skills",
+      "mode": "shared",
+      "check": "qiju doctor --host cursor",
+      "enable": "qiju enable cursor",
+      "validated": false
+    },
+    {
+      "agent": "grok",
+      "skills": "~/.agents/skills",
+      "mode": "shared",
+      "check": "qiju doctor --host grok",
+      "enable": "qiju enable grok",
+      "validated": false
+    },
+    {
+      "agent": "workbuddy",
+      "skills": "~/.workbuddy/skills",
+      "mode": "copy",
+      "check": "qiju doctor --host workbuddy",
+      "enable": "qiju enable workbuddy",
+      "validated": false
+    },
+    {
+      "agent": "kiro",
+      "skills": "~/.kiro/skills",
+      "mode": "link-or-copy",
+      "check": "qiju doctor --host kiro",
+      "enable": "qiju enable kiro",
+      "validated": false
+    }
+  ]
+}
