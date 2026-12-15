@@ -31,7 +31,7 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          test "$VERSION" = "1.0.0rc1"
+          test "$VERSION" = "1.0.0"
           export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
           dest=$(bash packaging/release/candidate.sh)
           mkdir -p out/packages
@@ -48,34 +48,8 @@ jobs:
           path: out/
           if-no-files-found: error
 
-  testpypi:
+  verify_stable:
     needs: build
-    environment:
-      name: testpypi
-      url: https://test.pypi.org/project/qiju/${{ inputs.version }}/
-    runs-on: ubuntu-latest
-    permissions:
-      id-token: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: packages
-          path: out
-      - name: Check approved bytes
-        env:
-          SUMS: ${{ needs.build.outputs.sums }}
-        run: |
-          echo "$SUMS  out/SHA256SUMS" | sha256sum -c -
-          cd out/packages
-          test "$(find . -mindepth 1 | wc -l)" -eq 2
-          sha256sum -c ../SHA256SUMS
-      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
-        with:
-          packages-dir: out/packages/
-          repository-url: https://test.pypi.org/legacy/
-
-  verify_testpypi:
-    needs: [build, testpypi]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -99,4 +73,84 @@ jobs:
           cd out/packages
           test "$(find . -mindepth 1 | wc -l)" -eq 2
           sha256sum -c ../SHA256SUMS
-      - run: uv run --no-project python packaging/release/verify_index.py --index testpypi --dist out/packages
+      - run: uv run --no-project python packaging/release/verify_1_0.py --dist out/packages
+
+  pypi:
+    needs: [build, verify_stable]
+    environment:
+      name: pypi
+      url: https://pypi.org/project/qiju/${{ inputs.version }}/
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: packages
+          path: out
+      - name: Check approved bytes
+        env:
+          SUMS: ${{ needs.build.outputs.sums }}
+        run: |
+          echo "$SUMS  out/SHA256SUMS" | sha256sum -c -
+          cd out/packages
+          test "$(find . -mindepth 1 | wc -l)" -eq 2
+          sha256sum -c ../SHA256SUMS
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
+        with:
+          packages-dir: out/packages/
+
+  verify_pypi:
+    needs: [build, pypi]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39
+        with:
+          python-version: '3.12'
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: packages
+          path: out
+      - name: Check approved bytes
+        env:
+          SUMS: ${{ needs.build.outputs.sums }}
+        run: |
+          echo "$SUMS  out/SHA256SUMS" | sha256sum -c -
+          cd out/packages
+          test "$(find . -mindepth 1 | wc -l)" -eq 2
+          sha256sum -c ../SHA256SUMS
+      - run: uv run --no-project python packaging/release/verify_index.py --index pypi --dist out/packages
+
+  github_release:
+    needs: [build, verify_pypi]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: packages
+          path: out
+      - name: Check approved bytes
+        env:
+          SUMS: ${{ needs.build.outputs.sums }}
+        run: |
+          echo "$SUMS  out/SHA256SUMS" | sha256sum -c -
+          cd out/packages
+          test "$(find . -mindepth 1 | wc -l)" -eq 2
+          sha256sum -c ../SHA256SUMS
+      - name: Publish verified files on GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          gh release create "v$VERSION" out/packages/* out/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Qiju Personal $VERSION" \
+            --notes "Install with uv tool install qiju. Upgrade with uv tool upgrade qiju."

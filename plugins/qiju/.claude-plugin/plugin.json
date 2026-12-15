@@ -1,6 +1,6 @@
 {
   "name": "qiju",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0",
   "description": "Install or upgrade Qiju Personal and set up shared skills.",
   "author": {
     "name": "Jason Shen"

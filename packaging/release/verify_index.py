@@ -61,7 +61,8 @@ def local_release(dist: Path) -> tuple[str, dict[str, bytes]]:
     return version, {file.name: file.read_bytes() for file in (wheel, sdist)}
 
 
-def check(index: str, version: str, local: dict[str, bytes]) -> None:
+def download(index: str, version: str, expected: dict[str, tuple[str, int]]) -> dict[str, bytes]:
+    """Require the index metadata and the actual downloads to match trusted digests."""
     api, host = INDICES[index]
     payload = json.loads(fetch(api, f"/pypi/qiju/{version}/json", 2_000_000))
     info = payload["info"]
@@ -70,23 +71,31 @@ def check(index: str, version: str, local: dict[str, bytes]) -> None:
     if (info.get("project_urls") or {}).get("Source") != SOURCE:
         raise ValueError("unexpected Source link")
 
-    seen = set()
+    files = {}
     for file in payload["urls"]:
         name = file["filename"]
-        if name not in local or name in seen or file.get("yanked"):
+        if name not in expected or name in files or file.get("yanked"):
             raise ValueError("unexpected, duplicate or yanked distribution")
-        seen.add(name)
-        expected = local[name]
-        if file["digests"]["sha256"] != hashlib.sha256(expected).hexdigest():
+        digest, size = expected[name]
+        if file["digests"]["sha256"] != digest:
             raise ValueError(f"SHA-256 mismatch for {name}")
         url = file["url"]
         path = url.removeprefix(f"https://{host}")
         if path == url or not re.fullmatch(r"/packages/(?:[a-f0-9]+/)+" + re.escape(name), path):
             raise ValueError(f"unexpected download URL for {name}")
-        if fetch(host, path, len(expected)) != expected:
+        data = fetch(host, path, size)
+        if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
             raise ValueError(f"downloaded bytes differ for {name}")
-    if seen != local.keys():
+        files[name] = data
+    if files.keys() != expected.keys():
         raise Pending("waiting for both distributions")
+    return files
+
+
+def check(index: str, version: str, local: dict[str, bytes]) -> None:
+    expected = {name: (hashlib.sha256(data).hexdigest(), len(data)) for name, data in local.items()}
+    if download(index, version, expected) != local:
+        raise ValueError("downloaded files differ from local release")
 
 
 def verify(index: str, dist: Path) -> None:
