@@ -2,7 +2,7 @@
 
 > **Qiju Personal 1.0.0** · Install with the [Codex plugin](#codex-plugin),
 > [Claude Code plugin](#claude-code-plugin) or [uv](#uv-cli).
-> [Upgrade from 0.7](#update-qiju) · [Back up or move to another computer](docs/cli-reference.md#memory-and-recovery)
+> [Upgrade from 0.7](#update-qiju) · [Check or repair skills](#qiju-doctor) · [Back up or move to another computer](docs/cli-reference.md#memory-and-recovery)
 
 <div align="center">
   <img src="https://raw.githubusercontent.com/zhi-ai-lab/qiju-personal/main/assets/logo.svg" alt="Qiju logo" width="440">
@@ -137,7 +137,8 @@ qiju --version
 qiju doctor
 ```
 
-For this release, expect `qiju 1.0.0`. If your shell cannot find the command, add the directory
+For this release, expect `qiju 1.0.0`. Check the [doctor results](#qiju-doctor)
+on **each computer** you use. If your shell cannot find the command, add the directory
 shown by `uv tool dir --bin` to your PATH and restart the host.
 See [host setup](docs/host-integration.md#install-from-a-plugin) for details.
 
@@ -201,25 +202,103 @@ qiju --version
 
 For a uv installation pinned to 0.7, use `uv tool install 'qiju[encryption]==1.0.0'`
 or request the upgrade in [plugin setup](docs/host-integration.md#install-or-upgrade-the-cli).
-Check an existing record with `qiju search --scope current_project --limit 1`.
 
 Installed with pipx or pip? See
 [Qiju in depth](docs/overview.md#install-alternatives-and-source-install).
 
+### Check skills after every upgrade
+
+Upgrading the CLI with uv leaves your skill files in place. On **each computer**,
+check the hosts you use, even if the CLI already reports the expected version.
+For Claude Code, run this in your project directory.
+
+```bash
+qiju doctor --host claude
+```
+
+If a skill shows `needs setup`, install or refresh it and check again.
+
+```bash
+qiju doctor --fix --host claude
+qiju doctor --host claude
+```
+
+For Codex, use `--host codex` throughout. For both, use `--host claude,codex`.
+See [qiju doctor](#qiju-doctor) for other hosts and conflicts.
+Open a **fresh session** and try `/qiju-search` in Claude Code or `$qiju-search`
+in Codex. To check an existing record in the terminal, run
+`qiju search --scope current_project --limit 1`.
+
 ## Update projects
 
-The CLI upgrade does not rewrite the skill files already installed in your
-projects. One command brings every registered project up to date:
+If you only use shared skills, the checks above are enough. If you also use
+project-local skills, preview the update before refreshing them.
 
 ```bash
 qiju update --dry-run   # preview what would change
-qiju update             # refresh skills in all registered projects
+qiju update             # refresh enabled project skills
 ```
 
-`qiju update` is registry-first. If you have older Qiju projects that were
-initialized before the registry existed, run `qiju update --scan-projects` once
-to discover them and backfill the registry. Your records are never touched by an
-update — only the skill files are refreshed.
+`qiju update` skips projects without enabled local hosts. It can also refresh
+existing user-level installations. For projects that predate the registry,
+run `qiju update --scan-projects` once to discover and register them.
+
+## qiju doctor
+
+Run `qiju doctor` in a project to check user-level skills and project identity.
+Use `--fix` to install or repair user-level skills. It leaves project-local
+skills and records in place.
+
+| Command | What it does |
+| --- | --- |
+| `qiju doctor` | Check shared skills and automatically detected hosts. |
+| `qiju doctor --fix` | Install or repair skills for automatically detected hosts. |
+| `qiju doctor --host claude` | Check shared skills and Claude Code's access to them. |
+| `qiju doctor --fix --host claude,codex` | Set up Claude Code and Codex together. |
+| `qiju doctor --host all` | Check every supported host, including ones you don't use. Add `--fix` only if you want to set up all of them. |
+| `qiju doctor -h` or `qiju doctor --help` | Show command help. |
+
+Without `--host`, Qiju looks for each host's settings directory or executable.
+To choose explicitly, pass one name, a comma-separated list or `all`.
+The shared directory defaults to `~/.agents/skills/`. Qiju checks
+`qiju-log`, `qiju-search` and `qiju-review` there before checking host paths.
+
+| `--host` | Default skill location | How Qiju installs the skills |
+| --- | --- | --- |
+| `codex`, `cursor`, `grok` | `~/.agents/skills/` | Use the shared files directly. |
+| `claude` | `~/.claude/skills/` | Link each skill to the shared directory, or copy it if linking fails. |
+| `kiro` | `~/.kiro/skills/` | Link or copy each skill. |
+| `workbuddy` | `~/.workbuddy/skills/` | Write a separate copy. |
+
+Aliases include `claude-code` and `claude-cli` for `claude`, `codex-desktop`
+and `codex-cli` for `codex`, and `kiro-cli` for `kiro`.
+
+**Claude Code can't find a skill?** Look for a Claude entry for each skill.
+If only the shared files are ready, run `qiju doctor --fix --host claude`
+and open a new session. With a custom configuration, check the paths printed
+by doctor. Qiju uses `CLAUDE_HOME` first, then `CLAUDE_CONFIG_DIR`, then
+`~/.claude`. `AGENT_HOME` changes the parent of `.agents/`. If set,
+`CURSOR_HOME`, `KIRO_HOME` and `WORKBUDDY_HOME` select the respective host's
+`skills/` directory.
+
+### Read the results
+
+| Status | Meaning and next step |
+| --- | --- |
+| `ready` | The file matches the current Qiju version. |
+| `installed` | Qiju just wrote or updated the file. Check again for `ready`. |
+| `linked` or `copied` | The host has a link to the shared skill or a matching copy. Both work. |
+| `needs setup` | A file is missing or differs. Run `--fix` with the same host selection, then check again. |
+| `conflict` | Qiju left the conflicting path untouched. Inspect it and preserve any custom work before retrying. |
+
+Read the status lines even if the command succeeds. `needs setup` and warnings
+alone can return exit code 0. A conflict returns 1. An `existing project skill`
+warning points to a separate project copy that may appear alongside shared skills.
+Check missing project paths or project identity warnings separately.
+
+`backup=local` or `backup=manual-git` shows the configured backup mode.
+`version=` describes the record store and can be `None` without a store manifest.
+Use `qiju --version` for the CLI version.
 
 ## How to use
 

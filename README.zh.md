@@ -2,7 +2,7 @@
 
 > **Qiju 个人版 1.0.0** · 通过 [Codex 插件](#codex-插件)、[Claude Code 插件](#claude-code-插件)
 > 或 [uv](#uv-命令行) 安装。
-> [从 0.7 升级](#升级-qiju) · [备份和换机说明](docs/cli-reference.md#memory-and-recovery)
+> [从 0.7 升级](#升级-qiju) · [检查和修复 skill](#qiju-doctor) · [备份和换机说明](docs/cli-reference.md#memory-and-recovery)
 
 <div align="center">
   <img src="https://raw.githubusercontent.com/zhi-ai-lab/qiju-personal/main/assets/logo.svg" alt="Qiju logo" width="440">
@@ -127,7 +127,8 @@ qiju --version
 qiju doctor
 ```
 
-本版应显示 `qiju 1.0.0`。如果终端找不到命令，请将 `uv tool dir --bin` 输出的目录
+本版应显示 `qiju 1.0.0`。请在**每台电脑**上分别核对 [doctor 检查结果](#qiju-doctor)。
+如果终端找不到命令，请将 `uv tool dir --bin` 输出的目录
 加入 PATH，再重启应用。详见[插件安装说明](docs/host-integration.md#install-from-a-plugin)。
 
 <details>
@@ -184,22 +185,92 @@ qiju --version
 
 如果 uv 安装固定在 0.7，可执行 `uv tool install 'qiju[encryption]==1.0.0'`，
 或在[插件设置](docs/host-integration.md#install-or-upgrade-the-cli)中要求升级。
-用 `qiju search --scope current_project --limit 1` 核对已有记录。
 
 通过 pipx 或 pip 安装的用户请看[深入了解 Qiju](docs/overview.zh.md#其他安装方式与源码安装)。
 
+### 每次升级后检查 skill
+
+用 uv 升级 CLI 时，已有的 skill 文件会保持原样。即使版本号正确，也请在**每台电脑**上
+分别检查你使用的工具。以 Claude Code 为例，在项目目录中运行以下命令。
+
+```bash
+qiju doctor --host claude
+```
+
+如果某个 skill 显示 `needs setup`，请安装或更新它，然后再次检查。
+
+```bash
+qiju doctor --fix --host claude
+qiju doctor --host claude
+```
+
+只用 Codex 时，把以上命令的参数都换成 `--host codex`。两者都用时，换成
+`--host claude,codex`。其他工具和冲突处理见 [qiju doctor](#qiju-doctor)。
+**新开一个会话**，在 Claude Code 中试用 `/qiju-search`，在 Codex 中试用
+`$qiju-search`。也可以在终端运行 `qiju search --scope current_project --limit 1` 核对已有记录。
+
 ## 更新项目
 
-CLI 升级不会自动改写各项目里已安装的 skill 文件。一条命令把所有已注册项目刷新到最新：
+只使用共享 skill 时，完成上面的检查即可。如果项目里还单独装了 skill，请先预览，再更新。
 
 ```bash
 qiju update --dry-run   # 先预览会改动什么
-qiju update             # 刷新所有已注册项目中的 skill
+qiju update             # 刷新项目中已启用的 skill
 ```
 
-`qiju update` 以注册表为准。如果你有在注册表出现之前初始化的老项目，运行一次
-`qiju update --scan-projects` 来发现它们并补录注册表。升级永远不会碰你的记录——
-只有 skill 文件会被刷新。
+`qiju update` 会跳过没有启用项目级 skill 的项目，也可能刷新已有的用户级安装。
+对于注册表出现之前初始化的老项目，运行一次 `qiju update --scan-projects` 即可查找并补登记。
+
+## qiju doctor
+
+在项目目录中运行 `qiju doctor`，可以检查用户级 skill 和当前项目的身份信息。
+加上 `--fix` 可以安装或修复用户级 skill。项目级 skill 和已有记录会保持原样。
+
+| 命令 | 用途 |
+| --- | --- |
+| `qiju doctor` | 检查共享 skill 和自动识别到的工具。 |
+| `qiju doctor --fix` | 修复共享 skill，并为自动识别到的工具配置 skill。 |
+| `qiju doctor --host claude` | 检查共享 skill 和 Claude Code 目录中的对应文件或链接。 |
+| `qiju doctor --fix --host claude,codex` | 同时为 Claude Code 和 Codex 配置 skill。 |
+| `qiju doctor --host all` | 检查所有支持的工具，包括你没用的工具。仅在需要全部配置时加上 `--fix`。 |
+| `qiju doctor -h` 或 `qiju doctor --help` | 查看命令帮助。 |
+
+省略 `--host` 时，Qiju 根据配置目录或可执行文件自动识别工具。也可以指定一个名称、
+用英文逗号分隔多个名称，或指定 `all`。共享目录默认为 `~/.agents/skills/`。
+Qiju 先在这里检查 `qiju-log`、`qiju-search` 和 `qiju-review`，再检查各工具的目录。
+
+| `--host` | 默认 skill 目录 | 安装方式 |
+| --- | --- | --- |
+| `codex`、`cursor`、`grok` | `~/.agents/skills/` | 直接使用共享文件。 |
+| `claude` | `~/.claude/skills/` | 为每个 skill 创建指向共享目录的软链接，无法创建时改用副本。 |
+| `kiro` | `~/.kiro/skills/` | 使用软链接或副本。 |
+| `workbuddy` | `~/.workbuddy/skills/` | 写入独立副本。 |
+
+也可以使用别名。`claude-code` 和 `claude-cli` 对应 `claude`，
+`codex-desktop` 和 `codex-cli` 对应 `codex`，`kiro-cli` 对应 `kiro`。
+
+**Claude Code 找不到 skill？** 请检查每个 skill 是否都有对应的 Claude 目录条目。
+如果只有共享目录显示 `ready`，运行 `qiju doctor --fix --host claude`，再新开会话。
+如果自定义过配置目录，请核对 doctor 输出的路径。Qiju 依次使用 `CLAUDE_HOME`、
+`CLAUDE_CONFIG_DIR`、默认的 `~/.claude`。`AGENT_HOME` 指定 `.agents/` 的上级目录。
+设置 `CURSOR_HOME`、`KIRO_HOME` 或 `WORKBUDDY_HOME` 后，对应工具使用该目录下的 `skills/`。
+
+### 如何看检查结果
+
+| 状态 | 含义和处理方式 |
+| --- | --- |
+| `ready` | 文件与当前 Qiju 版本一致。 |
+| `installed` | Qiju 刚刚写入或更新了文件。再次检查时应显示 `ready`。 |
+| `linked` 或 `copied` | 工具已通过软链接或内容一致的副本使用共享 skill。两种方式都正常。 |
+| `needs setup` | 文件缺失或内容不同。保持相同的工具选择，加上 `--fix` 修复，再次检查。 |
+| `conflict` | Qiju 保留了冲突路径的原有内容。请先检查该路径，保留自己的修改后再重试。 |
+
+即使命令执行成功，也要逐行查看状态。只有 `needs setup` 或警告时，退出码仍可能为 0。
+发生冲突时退出码为 1。`existing project skill` 表示项目里另有副本，可能与共享 skill
+一起出现在列表里。项目路径缺失或项目身份不一致的警告需要单独核对。
+
+`backup=local` 或 `backup=manual-git` 表示当前备份模式。`version=` 表示记录库的格式版本，
+没有记录库清单时可能显示 `None`。查看 CLI 版本请用 `qiju --version`。
 
 ## 使用方法
 
